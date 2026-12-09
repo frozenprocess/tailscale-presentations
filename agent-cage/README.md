@@ -8,10 +8,10 @@ one that is not.
 ## Requirements
 
 - Docker, Go 1.27, `jq`
-- A Tailscale **organization OAuth client allowed to create tailnets**, in
+- A Tailscale [**organization OAuth client allowed to create tailnets**](https://console.tailscale.com/admin/settings/trust-credentials), in
   `TAILSCALE_ORG_OAUTH_CLIENT_ID` and `TAILSCALE_ORG_OAUTH_CLIENT_SECRET`.
   Each run creates a throwaway tailnet and deletes it at the end; its
-  credentials are kept in `.cage/state.json` (mode 0600) meanwhile.
+  credentials are kept in `.cage/state.json` (mode 0600) meanwhile. More info [here](https://github.com/tailscale-dev/summer-with-tailscale/tree/main/01-tailnet-sandboxes).
 - For the cluster path: `kind` and `kubectl`. For gVisor: `zstd` on the host.
 
 ## Quick start: one Docker host (reviewers)
