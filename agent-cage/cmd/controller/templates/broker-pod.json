@@ -1,0 +1,63 @@
+{
+  "apiVersion": "v1",
+  "kind": "Pod",
+  "metadata": {
+    "name": "broker-{{.ID}}",
+    "labels": {{json (.Labels "broker")}}
+  },
+  "spec": {
+    "runtimeClassName": {{json .BrokerRuntime}},
+    "restartPolicy": "Never",
+    "automountServiceAccountToken": false,
+    "enableServiceLinks": false,
+    "terminationGracePeriodSeconds": 5,
+    "activeDeadlineSeconds": {{.DeadlineSeconds}},
+    "securityContext": {
+      "runAsNonRoot": true,
+      "runAsUser": 10002,
+      "runAsGroup": 10000,
+      "fsGroup": 10002,
+      "seccompProfile": {"type": "RuntimeDefault"}
+    },
+    "initContainers": [{
+      "name": "sockdir",
+      "image": {{json .Image}},
+      "command": ["/bin/sockdir", "-dir", "/run/cage", "-uid", "10002", "-gid", "10000"],
+      "securityContext": {
+        "runAsNonRoot": false,
+        "runAsUser": 0,
+        "allowPrivilegeEscalation": false,
+        "readOnlyRootFilesystem": true,
+        "capabilities": {"drop": ["ALL"], "add": ["CHOWN", "FOWNER"]}
+      },
+      "volumeMounts": [{"name": "sock", "mountPath": "/run/cage"}]
+    }],
+    "containers": [{
+      "name": "broker",
+      "image": {{json .Image}},
+      "command": ["/bin/broker", "-hostname", "agent-{{.ID}}", "-authkey-file", "/etc/cage/authkey", "-socket", "/run/cage/broker.sock"],
+      "env": [
+        {"name": "HTTPS_PROXY", "value": {{json .EgressProxy}}},
+        {"name": "HTTP_PROXY", "value": {{json .EgressProxy}}},
+        {"name": "NO_PROXY", "value": "localhost,127.0.0.1"}
+      ],
+      "ports": [{"name": "events", "containerPort": 9090}],
+      "securityContext": {
+        "allowPrivilegeEscalation": false,
+        "readOnlyRootFilesystem": true,
+        "capabilities": {"drop": ["ALL"]}
+      },
+      "resources": {"requests": {"cpu": "50m", "memory": "64Mi"}, "limits": {"memory": "256Mi"}},
+      "volumeMounts": [
+        {"name": "sock", "mountPath": "/run/cage"},
+        {"name": "authkey", "mountPath": "/etc/cage", "readOnly": true},
+        {"name": "tmp", "mountPath": "/tmp"}
+      ]
+    }],
+    "volumes": [
+      {"name": "sock", "hostPath": {"path": "/run/cage/{{.ID}}", "type": "DirectoryOrCreate"}},
+      {"name": "authkey", "secret": {"secretName": "broker-{{.ID}}", "defaultMode": 288}},
+      {"name": "tmp", "emptyDir": {"medium": "Memory", "sizeLimit": "64Mi"}}
+    ]
+  }
+}

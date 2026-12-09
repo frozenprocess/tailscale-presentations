@@ -1,0 +1,24 @@
+# Fallback for clusters without gVisor (for example kind without
+# node/install-runsc.sh): the same class names, backed by runc.
+#
+# This does NOT give agents a network-less sandbox. A contained agent
+# then has eth0 and is held back only by network policy, and there is no
+# syscall isolation. Run the controller with -no-nic=false so the verdict
+# does not claim otherwise.
+apiVersion: node.k8s.io/v1
+kind: RuntimeClass
+metadata:
+  name: gvisor
+handler: runc
+---
+apiVersion: node.k8s.io/v1
+kind: RuntimeClass
+metadata:
+  name: gvisor-nonet
+handler: runc
+---
+apiVersion: node.k8s.io/v1
+kind: RuntimeClass
+metadata:
+  name: gvisor-uds
+handler: runc

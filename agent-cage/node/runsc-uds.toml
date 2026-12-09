@@ -1,0 +1,5 @@
+# Options for the runsc-uds containerd handler (brokers): the usual
+# sandboxed network stack on the pod network, and permission to create a
+# Unix socket on a host path, which is where the broker serves its agent.
+[runsc_config]
+  host-uds = "create"

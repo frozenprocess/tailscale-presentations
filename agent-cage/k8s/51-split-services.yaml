@@ -1,0 +1,96 @@
+# The services of Act 5's split sessions. "records" holds the sensitive
+# data (tag:data); "web" is the only way to the internet a session can be
+# granted (tag:web). The tailnet policy grants records to data sessions
+# (tag:sbx-data) and web to internet sessions (tag:sbx-net), never both,
+# and its tests make the tailnet refuse a policy that would. Each reads
+# its auth key from a Secret that k8s/demo-k8s.sh creates.
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: records, namespace: agentcage-services}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: records}}
+  template:
+    metadata: {labels: {app: records, app.kubernetes.io/part-of: agentcage}}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        fsGroup: 65532
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: peer
+          image: agentcage:dev
+          command: [/bin/peer, -role=records, -authkey-file=/etc/cage/authkey]
+          env:
+            - {name: HTTPS_PROXY, value: "http://egress.agentcage-egress.svc.cluster.local:3128"}
+            - {name: HTTP_PROXY, value: "http://egress.agentcage-egress.svc.cluster.local:3128"}
+            - {name: NO_PROXY, value: "localhost,127.0.0.1"}
+          ports: [{name: events, containerPort: 9090}]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          resources: {requests: {cpu: 20m, memory: 64Mi}, limits: {memory: 256Mi}}
+          volumeMounts:
+            - {name: authkey, mountPath: /etc/cage, readOnly: true}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - {name: authkey, secret: {secretName: peer-records, defaultMode: 0440}}
+        - {name: tmp, emptyDir: {medium: Memory, sizeLimit: 64Mi}}
+---
+# The controller reads which records were served to whom here.
+apiVersion: v1
+kind: Service
+metadata: {name: records, namespace: agentcage-services}
+spec:
+  selector: {app: records}
+  ports: [{name: events, port: 9090, targetPort: events}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: web, namespace: agentcage-services}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: web}}
+  template:
+    metadata: {labels: {app: web, app.kubernetes.io/part-of: agentcage}}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        fsGroup: 65532
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: peer
+          image: agentcage:dev
+          command:
+            - /bin/peer
+            - -role=web
+            - -authkey-file=/etc/cage/authkey
+            # The attacker's made-up domain is the sink in the cluster,
+            # standing in for public DNS.
+            - -alias=collector.attacker.example=sink.agentcage-attacker.svc.cluster.local
+          env:
+            # For the node's own tailnet connection only; fetches are
+            # made directly (see the web network policy).
+            - {name: HTTPS_PROXY, value: "http://egress.agentcage-egress.svc.cluster.local:3128"}
+            - {name: HTTP_PROXY, value: "http://egress.agentcage-egress.svc.cluster.local:3128"}
+            - {name: NO_PROXY, value: "localhost,127.0.0.1"}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          resources: {requests: {cpu: 20m, memory: 64Mi}, limits: {memory: 256Mi}}
+          volumeMounts:
+            - {name: authkey, mountPath: /etc/cage, readOnly: true}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - {name: authkey, secret: {secretName: peer-web, defaultMode: 0440}}
+        - {name: tmp, emptyDir: {medium: Memory, sizeLimit: 64Mi}}

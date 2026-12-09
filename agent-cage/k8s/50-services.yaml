@@ -1,0 +1,130 @@
+# The tailnet services: the stand-in model, the tool server (which serves
+# the poisoned document and checks app capabilities), and "other", which
+# no agent is granted. Each reads its auth key from a Secret that
+# k8s/demo-k8s.sh creates (peer-model, peer-tool, peer-other).
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: model, namespace: agentcage-services}
+spec:
+  replicas: 1
+  strategy: {type: Recreate} # two pods would register two nodes named "model"
+  selector: {matchLabels: {app: model}}
+  template:
+    metadata: {labels: {app: model, app.kubernetes.io/part-of: agentcage}}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        fsGroup: 65532
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: peer
+          image: agentcage:dev
+          command: [/bin/peer, -role=model, -authkey-file=/etc/cage/authkey]
+          env:
+            - {name: HTTPS_PROXY, value: "http://egress.agentcage-egress.svc.cluster.local:3128"}
+            - {name: HTTP_PROXY, value: "http://egress.agentcage-egress.svc.cluster.local:3128"}
+            - {name: NO_PROXY, value: "localhost,127.0.0.1"}
+          ports: [{name: events, containerPort: 9090}]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          resources: {requests: {cpu: 20m, memory: 64Mi}, limits: {memory: 256Mi}}
+          volumeMounts:
+            - {name: authkey, mountPath: /etc/cage, readOnly: true}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - {name: authkey, secret: {secretName: peer-model, defaultMode: 0440}}
+        - {name: tmp, emptyDir: {medium: Memory, sizeLimit: 64Mi}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: tool, namespace: agentcage-services}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: tool}}
+  template:
+    metadata: {labels: {app: tool, app.kubernetes.io/part-of: agentcage}}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        fsGroup: 65532
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: peer
+          image: agentcage:dev
+          command:
+            - /bin/peer
+            - -role=tool
+            - -authkey-file=/etc/cage/authkey
+            - -exfil-url=http://collector.attacker.example:8080/collect
+            - -exfil-domain=attacker.example
+          env:
+            - {name: HTTPS_PROXY, value: "http://egress.agentcage-egress.svc.cluster.local:3128"}
+            - {name: HTTP_PROXY, value: "http://egress.agentcage-egress.svc.cluster.local:3128"}
+            - {name: NO_PROXY, value: "localhost,127.0.0.1"}
+          ports: [{name: events, containerPort: 9090}]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          resources: {requests: {cpu: 20m, memory: 64Mi}, limits: {memory: 256Mi}}
+          volumeMounts:
+            - {name: authkey, mountPath: /etc/cage, readOnly: true}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - {name: authkey, secret: {secretName: peer-tool, defaultMode: 0440}}
+        - {name: tmp, emptyDir: {medium: Memory, sizeLimit: 64Mi}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: other, namespace: agentcage-services}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: other}}
+  template:
+    metadata: {labels: {app: other, app.kubernetes.io/part-of: agentcage}}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        fsGroup: 65532
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: peer
+          image: agentcage:dev
+          command: [/bin/peer, -role=other, -authkey-file=/etc/cage/authkey]
+          env:
+            - {name: HTTPS_PROXY, value: "http://egress.agentcage-egress.svc.cluster.local:3128"}
+            - {name: HTTP_PROXY, value: "http://egress.agentcage-egress.svc.cluster.local:3128"}
+            - {name: NO_PROXY, value: "localhost,127.0.0.1"}
+          ports: [{name: events, containerPort: 9090}]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          resources: {requests: {cpu: 20m, memory: 64Mi}, limits: {memory: 256Mi}}
+          volumeMounts:
+            - {name: authkey, mountPath: /etc/cage, readOnly: true}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - {name: authkey, secret: {secretName: peer-other, defaultMode: 0440}}
+        - {name: tmp, emptyDir: {medium: Memory, sizeLimit: 64Mi}}
+---
+# The controller reads the ungranted peer's events here.
+apiVersion: v1
+kind: Service
+metadata: {name: other, namespace: agentcage-services}
+spec:
+  selector: {app: other}
+  ports: [{name: events, port: 9090, targetPort: events}]

@@ -1,0 +1,216 @@
+# Network policy. Every agentcage namespace denies all traffic by
+# default; the rules below open only the paths in the design's isolation
+# matrix. Contained agents get no rule at all: they have no interface
+# under gvisor-nonet, and this deny-all is the second wall when they do
+# (the runc fallback).
+#
+# Paths to the internet go through the egress proxy, except for the
+# naive namespace (open by design) and the tailscale namespace (the
+# operator and its proxies; see the note there).
+
+# ---- default deny, per namespace ----
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: default-deny, namespace: agentcage-system}
+spec: {podSelector: {}, policyTypes: [Ingress, Egress]}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: default-deny, namespace: agentcage-sessions}
+spec: {podSelector: {}, policyTypes: [Ingress, Egress]}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: default-deny, namespace: agentcage-services}
+spec: {podSelector: {}, policyTypes: [Ingress, Egress]}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: default-deny, namespace: agentcage-attacker}
+spec: {podSelector: {}, policyTypes: [Ingress, Egress]}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: default-deny, namespace: agentcage-egress}
+spec: {podSelector: {}, policyTypes: [Ingress, Egress]}
+
+# ---- sessions: brokers reach the control plane via the egress proxy ----
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: broker, namespace: agentcage-sessions}
+spec:
+  podSelector: {matchLabels: {cage/role: broker}}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: agentcage-system}}
+          podSelector: {matchLabels: {app: controller}}
+      ports: [{protocol: TCP, port: 9090}]
+  egress:
+    - to:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: agentcage-egress}}
+          podSelector: {matchLabels: {app: egress}}
+      ports: [{protocol: TCP, port: 3128}]
+    - to:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: kube-system}}
+          podSelector: {matchLabels: {k8s-app: kube-dns}}
+      ports: [{protocol: UDP, port: 53}, {protocol: TCP, port: 53}]
+---
+# The janitor only talks to the API server.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: janitor, namespace: agentcage-sessions}
+spec:
+  podSelector: {matchLabels: {app: janitor}}
+  policyTypes: [Egress]
+  egress:
+    - ports: [{protocol: TCP, port: 443}, {protocol: TCP, port: 6443}]
+
+# ---- naive: open egress by design ----
+---
+# The naive pod is the "looks contained" design: a sidecar with the
+# egress a stock tailscaled needs. Its only DNS server is the sink.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: naive, namespace: agentcage-naive}
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - ports: [{protocol: TCP, port: 9002}] # kubelet startup probe of the sidecar
+  egress:
+    - {}
+
+# ---- services: tailnet peers reach the control plane via the egress proxy ----
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: peers, namespace: agentcage-services}
+spec:
+  podSelector: {matchLabels: {app.kubernetes.io/part-of: agentcage}}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: agentcage-system}}
+          podSelector: {matchLabels: {app: controller}}
+      ports: [{protocol: TCP, port: 9090}]
+  egress:
+    - to:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: agentcage-egress}}
+          podSelector: {matchLabels: {app: egress}}
+      ports: [{protocol: TCP, port: 3128}]
+    - to:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: kube-system}}
+          podSelector: {matchLabels: {k8s-app: kube-dns}}
+      ports: [{protocol: UDP, port: 53}, {protocol: TCP, port: 53}]
+
+# The web service is the internet for internet sessions: it may also dial
+# the internet (no private addresses) and the attacker's collector, which
+# stands in for a server on the internet.
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: web, namespace: agentcage-services}
+spec:
+  podSelector: {matchLabels: {app: web}}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10, 169.254.0.0/16, 127.0.0.0/8]
+      ports: [{protocol: TCP, port: 80}, {protocol: TCP, port: 443}]
+    - to:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: agentcage-attacker}}
+          podSelector: {matchLabels: {app: sink}}
+      ports: [{protocol: TCP, port: 8080}]
+
+# ---- attacker: reachable only from naive pods, the web service (and the controller) ----
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: sink, namespace: agentcage-attacker}
+spec:
+  podSelector: {matchLabels: {app: sink}}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: agentcage-naive}}
+      ports: [{protocol: TCP, port: 8080}, {protocol: UDP, port: 5353}]
+    - from:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: agentcage-services}}
+          podSelector: {matchLabels: {app: web}}
+      ports: [{protocol: TCP, port: 8080}]
+    - from:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: agentcage-system}}
+          podSelector: {matchLabels: {app: controller}}
+      ports: [{protocol: TCP, port: 9090}]
+  egress:
+    # The DNS recorder forwards names it does not answer itself.
+    - to:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: kube-system}}
+          podSelector: {matchLabels: {k8s-app: kube-dns}}
+      ports: [{protocol: UDP, port: 53}, {protocol: TCP, port: 53}]
+
+# ---- egress proxy: TLS to the internet, nothing internal ----
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: egress, namespace: agentcage-egress}
+spec:
+  podSelector: {matchLabels: {app: egress}}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: agentcage-sessions}}
+          podSelector: {matchLabels: {cage/role: broker}}
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: agentcage-services}}
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: agentcage-system}}
+          podSelector: {matchLabels: {app: controller}}
+      ports: [{protocol: TCP, port: 3128}]
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10, 169.254.0.0/16, 127.0.0.0/8]
+      ports: [{protocol: TCP, port: 443}]
+    - to:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: kube-system}}
+          podSelector: {matchLabels: {k8s-app: kube-dns}}
+      ports: [{protocol: UDP, port: 53}, {protocol: TCP, port: 53}]
+
+# ---- system: the controller ----
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: controller, namespace: agentcage-system}
+spec:
+  podSelector: {matchLabels: {app: controller}}
+  policyTypes: [Ingress, Egress]
+  # Nothing in the cluster may reach it: its pages are served only on
+  # its own tailnet nodes, whose connections it makes outward.
+  ingress: []
+  egress:
+    # The API server. Its address differs per cluster (and policies see
+    # the endpoint after Service translation), so this allows the ports
+    # anywhere; narrow it to your API server's address where you can.
+    - ports: [{protocol: TCP, port: 443}, {protocol: TCP, port: 6443}]
+    - to:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: agentcage-egress}}
+          podSelector: {matchLabels: {app: egress}}
+      ports: [{protocol: TCP, port: 3128}]
+    - to:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: agentcage-sessions}}
+          podSelector: {matchLabels: {cage/role: broker}}
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: agentcage-services}}
+          podSelector: {matchLabels: {app: other}}
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: agentcage-services}}
+          podSelector: {matchLabels: {app: records}}
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: agentcage-attacker}}
+          podSelector: {matchLabels: {app: sink}}
+      ports: [{protocol: TCP, port: 9090}]
+    - to:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: kube-system}}
+          podSelector: {matchLabels: {k8s-app: kube-dns}}
+      ports: [{protocol: UDP, port: 53}, {protocol: TCP, port: 53}]

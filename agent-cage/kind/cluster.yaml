@@ -1,0 +1,8 @@
+# A one-node kind cluster for the demo. kind's default CNI (kindnet)
+# enforces NetworkPolicy. k8s/demo-k8s.sh uses its own kubeconfig, so
+# your shell's kubeconfig is never touched.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: agentcage
+nodes:
+  - role: control-plane

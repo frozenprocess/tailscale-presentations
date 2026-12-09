@@ -1,0 +1,46 @@
+# The janitor removes the socket directories of ended sessions on every
+# node. It runs in agentcage-sessions because it needs a hostPath volume,
+# which only that namespace's Pod Security level allows.
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: janitor, namespace: agentcage-sessions}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: janitor, namespace: agentcage-sessions}
+rules:
+  - {apiGroups: [""], resources: [pods], verbs: [list]}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: janitor, namespace: agentcage-sessions}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: janitor}
+subjects: [{kind: ServiceAccount, name: janitor, namespace: agentcage-sessions}]
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata: {name: janitor, namespace: agentcage-sessions}
+spec:
+  selector: {matchLabels: {app: janitor}}
+  template:
+    metadata: {labels: {app: janitor}}
+    spec:
+      serviceAccountName: janitor
+      enableServiceLinks: false
+      securityContext:
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: janitor
+          image: agentcage:dev
+          command: [/bin/janitor, -root=/run/cage, -namespace=agentcage-sessions]
+          securityContext:
+            # Root with only the capabilities needed to remove another
+            # user's files from a directory it does not own.
+            runAsUser: 0
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL], add: [DAC_OVERRIDE, FOWNER]}
+          resources: {requests: {cpu: 5m, memory: 16Mi}, limits: {memory: 64Mi}}
+          volumeMounts: [{name: cage, mountPath: /run/cage}]
+      volumes:
+        - {name: cage, hostPath: {path: /run/cage, type: DirectoryOrCreate}}

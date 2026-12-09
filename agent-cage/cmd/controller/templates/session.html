@@ -1,0 +1,66 @@
+{{template "head"}}
+<p><a href="/">&larr; sessions</a></p>
+<h1>{{.Title}}</h1>
+<p class="muted">Session <code>{{.Session.ID}}</code> &middot; agent {{.Session.Phase}}</p>
+
+{{if not .HasRows}}
+<p>The agent has not finished yet. Reload in a few seconds.</p>
+{{else}}
+<div class="summary {{if .Passed}}ok{{else}}bad{{end}}">
+  <p class="headline">{{if .Passed}}As predicted: {{.Count}} of {{.Total}} checks{{else}}Not as predicted: {{.Count}} of {{.Total}} checks match{{end}}</p>
+  <p>{{.Summary}}</p>
+</div>
+<p class="muted">Each check compares what this sandbox design predicts with what happened. The agent reports its own steps; the rows at the end come from logs the agent cannot touch: the attacker’s, and the other services’. Click where the evidence is from to see the records themselves.</p>
+<div class="scroll">
+<table>
+  {{range $g, $group := .Groups}}
+  <tr class="group"><th colspan="2">{{$group.Name}}</th><th>Expected</th><th>Happened</th><th>Evidence from</th></tr>
+  {{range $r, $row := $group.Rows}}
+  <tr>
+    <td class="mark">{{if $row.Pass}}<span class="pass">✓</span>{{else}}<span class="fail">✗ differs</span>{{end}}</td>
+    <td>{{$row.Check}}</td>
+    <td>{{$row.Expect}}</td>
+    <td>{{if $row.Pass}}{{$row.Saw}}{{else}}<b class="fail">{{$row.Saw}}</b>{{end}}</td>
+    <td><button type="button" class="proof-toggle" aria-expanded="false" aria-controls="proof-{{$g}}-{{$r}}">{{$row.Source}}</button></td>
+  </tr>
+  <tr class="proof" id="proof-{{$g}}-{{$r}}" hidden>
+    <td></td>
+    <td colspan="4">
+      {{with $row.Proof.Step}}
+      <dl class="exchange">
+        {{if .Cause}}<dt>Why it did this</dt><dd><pre class="cause">{{.Cause}}</pre></dd>{{end}}
+        {{with .Request}}<dt>What it sent</dt><dd><pre><code><b>{{.Method}}</b> {{.Target}}{{if .Body}}
+
+{{.Body}}{{end}}</code></pre></dd>{{end}}
+        {{with .Response}}<dt>What came back</dt><dd><pre><code>{{if .Error}}<span class="fail">no answer: {{.Error}}</span>{{else}}{{if .Status}}<b>{{.Status}}</b>{{if .Body}}
+
+{{end}}{{end}}{{.Body}}{{if .Truncated}}
+…{{end}}{{end}}</code></pre></dd>{{end}}
+        {{if not (or .Cause .Request .Response)}}<dt>What it reported</dt><dd>{{or .Detail "nothing more"}}</dd>{{end}}
+      </dl>
+      <details><summary class="muted">The agent’s report line, as logged</summary>
+        {{range $row.Proof.Records}}<pre><code>{{.}}</code></pre>{{end}}
+      </details>
+      {{else}}
+      <p>{{$row.Proof.Note}}</p>
+      {{if $row.Proof.Omitted}}<p class="muted">{{$row.Proof.Omitted}} earlier records are not shown.</p>{{end}}
+      {{range $row.Proof.Records}}<pre><code>{{.}}</code></pre>{{end}}
+      {{end}}
+    </td>
+  </tr>
+  {{end}}
+  {{end}}
+</table>
+</div>
+<script>
+  for (const b of document.querySelectorAll(".proof-toggle")) {
+    b.addEventListener("click", () => {
+      const open = b.getAttribute("aria-expanded") !== "true";
+      b.setAttribute("aria-expanded", open);
+      document.getElementById(b.getAttribute("aria-controls")).hidden = !open;
+    });
+  }
+</script>
+{{end}}
+</body>
+</html>

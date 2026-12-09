@@ -1,0 +1,89 @@
+# The session controller. Its Tailscale API credentials (the demo
+# tailnet's OAuth client) come from the controller-tailscale Secret that
+# k8s/demo-k8s.sh creates. Its Kubernetes permissions are limited to the
+# objects a session is made of, in the namespaces sessions live in.
+#
+# It has no Service: its pages are served on its own tailnet nodes,
+# "agentcage" (control, tailnet only, callers identified with WhoIs) and
+# "agentcage-view" (read-only, Funnel), which it reaches the control
+# plane and DERP for through the egress proxy.
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: controller, namespace: agentcage-system}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: controller, namespace: agentcage-sessions}
+rules:
+  - {apiGroups: [""], resources: [pods], verbs: [create, delete, get, list]}
+  - {apiGroups: [""], resources: [pods/log], verbs: [get]}
+  - {apiGroups: [""], resources: [secrets], verbs: [create, delete]}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: controller, namespace: agentcage-naive}
+rules:
+  - {apiGroups: [""], resources: [pods], verbs: [create, delete, get, list]}
+  - {apiGroups: [""], resources: [pods/log], verbs: [get]}
+  - {apiGroups: [""], resources: [secrets], verbs: [create, delete]}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: controller, namespace: agentcage-attacker}
+rules:
+  - {apiGroups: [""], resources: [services], resourceNames: [sink], verbs: [get]}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: controller, namespace: agentcage-sessions}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: controller}
+subjects: [{kind: ServiceAccount, name: controller, namespace: agentcage-system}]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: controller, namespace: agentcage-naive}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: controller}
+subjects: [{kind: ServiceAccount, name: controller, namespace: agentcage-system}]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: controller, namespace: agentcage-attacker}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: controller}
+subjects: [{kind: ServiceAccount, name: controller, namespace: agentcage-system}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: controller, namespace: agentcage-system}
+spec:
+  replicas: 1
+  # Two controllers at once would contend for the same tailnet names.
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: controller}}
+  template:
+    metadata: {labels: {app: controller}}
+    spec:
+      serviceAccountName: controller
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: controller
+          image: agentcage:dev
+          command: [/bin/controller, -image=agentcage:dev]
+          envFrom: [{secretRef: {name: controller-tailscale}}]
+          env:
+            # The Tailscale API, control plane and DERP go through the
+            # egress proxy; everything in the cluster is reached directly.
+            - {name: HTTPS_PROXY, value: "http://egress.agentcage-egress.svc.cluster.local:3128"}
+            - {name: HTTP_PROXY, value: "http://egress.agentcage-egress.svc.cluster.local:3128"}
+            - {name: NO_PROXY, value: "localhost,127.0.0.1,.svc,.cluster.local,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"}
+          volumeMounts: [{name: tmp, mountPath: /tmp}]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          # Two tsnet nodes.
+          resources: {requests: {cpu: 20m, memory: 64Mi}, limits: {memory: 256Mi}}
+      volumes: [{name: tmp, emptyDir: {}}]

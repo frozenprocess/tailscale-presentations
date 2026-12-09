@@ -1,0 +1,36 @@
+# The controller's two pages, exposed by the Tailscale operator.
+#
+# agentcage (tag:k8s-ctl) is reachable only on the tailnet. The operator's
+# proxy adds the caller's Tailscale-User-Login header, and the controller
+# refuses changes without it, so every session start and kill is
+# attributed to a tailnet identity.
+#
+# agentcage-view (tag:k8s-view) is public through Funnel and read-only.
+# The tailnet policy grants the funnel attribute to tag:k8s-view only, so
+# the control page cannot be published by mistake.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: control
+  namespace: agentcage-system
+  annotations:
+    tailscale.com/tags: tag:k8s-ctl
+spec:
+  ingressClassName: tailscale
+  defaultBackend:
+    service: {name: controller-control, port: {number: 80}}
+  tls: [{hosts: [agentcage]}]
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: view
+  namespace: agentcage-system
+  annotations:
+    tailscale.com/tags: tag:k8s-view
+    tailscale.com/funnel: "true"
+spec:
+  ingressClassName: tailscale
+  defaultBackend:
+    service: {name: controller-view, port: {number: 80}}
+  tls: [{hosts: [agentcage-view]}]

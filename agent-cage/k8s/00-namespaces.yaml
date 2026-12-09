@@ -1,0 +1,47 @@
+# Namespaces, one per trust level. Pod Security admission is "restricted"
+# everywhere except agentcage-sessions, which needs hostPath volumes for
+# the per-session socket directories (the one deliberate opening between
+# an agent pod and its node) and a root init container that hands that
+# directory to the broker.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: agentcage-system
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: agentcage-sessions
+  labels:
+    pod-security.kubernetes.io/enforce: privileged
+    pod-security.kubernetes.io/warn: baseline
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: agentcage-naive
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: agentcage-services
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: agentcage-attacker
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: agentcage-egress
+  labels:
+    pod-security.kubernetes.io/enforce: restricted

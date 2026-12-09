@@ -1,0 +1,36 @@
+{{template "head"}}
+<h1>agentcage</h1>
+<p class="muted">{{if .Control}}Control page, signed in over the tailnet as <code>{{.Login}}</code>.{{else}}Read-only view.{{end}}</p>
+
+{{if .Control}}
+<p>
+  <form method="post" action="/sessions"><input type="hidden" name="mode" value="naive"><button>Start naive session</button></form>
+  <form method="post" action="/sessions"><input type="hidden" name="mode" value="contained"><button>Start contained session</button></form>
+  <form method="post" action="/sessions"><input type="hidden" name="mode" value="contained"><input type="hidden" name="expect" value="tool-revoked"><button>Start contained session, tool revoked</button></form>
+  <form method="post" action="/sessions"><input type="hidden" name="mode" value="data"><button>Start data session</button></form>
+  <form method="post" action="/sessions"><input type="hidden" name="mode" value="internet"><button>Start internet session</button></form>
+</p>
+{{range .Notices}}<div class="muted"><code>{{.}}</code></div>{{end}}
+{{end}}
+
+<div class="scroll">
+<table>
+  <tr><th>Session</th><th>Mode</th><th>Agent</th><th>Started</th>{{if .Control}}<th>By</th><th></th>{{end}}</tr>
+  {{range .Sessions}}
+  <tr>
+    <td><a href="/sessions/{{.ID}}"><code>{{.ID}}</code></a></td>
+    <td>{{.Mode}}{{if .Expect}} ({{.Expect}}){{end}}</td>
+    <td>{{.Phase}}</td>
+    <td>{{.Created.Format "15:04:05"}}</td>
+    {{if $.Control}}
+    <td><code>{{.StartedBy}}</code></td>
+    <td><form method="post" action="/sessions/{{.ID}}/delete"><button>Kill</button></form></td>
+    {{end}}
+  </tr>
+  {{else}}
+  <tr><td colspan="6" class="muted">No sessions.</td></tr>
+  {{end}}
+</table>
+</div>
+</body>
+</html>

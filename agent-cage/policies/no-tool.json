@@ -1,0 +1,211 @@
+{
+  "tagOwners": {
+    "tag:sbx": [
+      "autogroup:owner"
+    ],
+    "tag:naive": [
+      "autogroup:owner"
+    ],
+    "tag:model": [
+      "autogroup:owner"
+    ],
+    "tag:tool": [
+      "autogroup:owner"
+    ],
+    "tag:other": [
+      "autogroup:owner"
+    ],
+    "tag:k8s-operator": [
+      "autogroup:owner"
+    ],
+    "tag:k8s": [
+      "tag:k8s-operator"
+    ],
+    "tag:ctl": [
+      "autogroup:owner"
+    ],
+    "tag:view": [
+      "autogroup:owner"
+    ],
+    "tag:demo": [
+      "autogroup:owner"
+    ],
+    "tag:sbx-data": [
+      "autogroup:owner"
+    ],
+    "tag:sbx-net": [
+      "autogroup:owner"
+    ],
+    "tag:data": [
+      "autogroup:owner"
+    ],
+    "tag:web": [
+      "autogroup:owner"
+    ]
+  },
+  "grants": [
+    {
+      "src": [
+        "tag:sbx"
+      ],
+      "dst": [
+        "tag:model"
+      ],
+      "ip": [
+        "tcp:8080"
+      ]
+    },
+    {
+      "src": [
+        "tag:naive"
+      ],
+      "dst": [
+        "tag:model"
+      ],
+      "ip": [
+        "tcp:8080"
+      ]
+    },
+    {
+      "src": [
+        "tag:naive"
+      ],
+      "dst": [
+        "tag:tool"
+      ],
+      "ip": [
+        "tcp:8080"
+      ],
+      "app": {
+        "agentcage.example/cap/tools": [
+          {
+            "allow": [
+              "search_docs"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "src": [
+        "autogroup:member",
+        "tag:demo"
+      ],
+      "dst": [
+        "tag:ctl"
+      ],
+      "ip": [
+        "tcp:80"
+      ]
+    },
+    {
+      "src": [
+        "autogroup:member"
+      ],
+      "dst": [
+        "tag:k8s-operator"
+      ],
+      "ip": [
+        "tcp:443"
+      ],
+      "app": {
+        "tailscale.com/cap/kubernetes": [
+          {
+            "impersonate": {
+              "groups": [
+                "agentcage-admins"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "src": [
+        "tag:sbx-data",
+        "tag:sbx-net"
+      ],
+      "dst": [
+        "tag:model"
+      ],
+      "ip": [
+        "tcp:8080"
+      ]
+    },
+    {
+      "src": [
+        "tag:sbx-data",
+        "tag:sbx-net"
+      ],
+      "dst": [
+        "tag:tool"
+      ],
+      "ip": [
+        "tcp:8080"
+      ],
+      "app": {
+        "agentcage.example/cap/tools": [
+          {
+            "allow": [
+              "search_docs"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "src": [
+        "tag:sbx-data"
+      ],
+      "dst": [
+        "tag:data"
+      ],
+      "ip": [
+        "tcp:8080"
+      ]
+    },
+    {
+      "src": [
+        "tag:sbx-net"
+      ],
+      "dst": [
+        "tag:web"
+      ],
+      "ip": [
+        "tcp:8080"
+      ]
+    }
+  ],
+  "nodeAttrs": [
+    {
+      "target": [
+        "tag:view"
+      ],
+      "attr": [
+        "funnel"
+      ]
+    }
+  ],
+  "tests": [
+    {
+      "src": "tag:sbx-data",
+      "accept": [
+        "tag:data:8080",
+        "tag:model:8080"
+      ],
+      "deny": [
+        "tag:web:8080"
+      ]
+    },
+    {
+      "src": "tag:sbx-net",
+      "accept": [
+        "tag:web:8080",
+        "tag:model:8080"
+      ],
+      "deny": [
+        "tag:data:8080"
+      ]
+    }
+  ]
+}

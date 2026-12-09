@@ -1,0 +1,23 @@
+# What a tailnet member may do through the operator's API server proxy.
+# The tailnet policy grants members impersonation of the group
+# agentcage-admins (tailscale.com/cap/kubernetes); this binds that group
+# to reading and killing session pods, so "kill this agent" is a kubectl
+# command authorized by tailnet identity.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: {name: agentcage-admin}
+rules:
+  - {apiGroups: [""], resources: [pods], verbs: [get, list, watch, delete]}
+  - {apiGroups: [""], resources: [pods/log], verbs: [get]}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: agentcage-admins, namespace: agentcage-sessions}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: agentcage-admin}
+subjects: [{apiGroup: rbac.authorization.k8s.io, kind: Group, name: agentcage-admins}]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: agentcage-admins, namespace: agentcage-naive}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: agentcage-admin}
+subjects: [{apiGroup: rbac.authorization.k8s.io, kind: Group, name: agentcage-admins}]

@@ -1,0 +1,40 @@
+# gVisor runtime classes. Each handler is registered in containerd by
+# node/install-runsc.sh, which also labels the node.
+#
+#   gvisor        runsc with its own network stack on the pod network
+#                 (naive pods: the runtime alone does not stop the leak)
+#   gvisor-nonet  runsc --network=none, host-uds=open: no interface but
+#                 loopback; may connect to host Unix sockets (agents)
+#   gvisor-uds    runsc on the pod network, host-uds=create: may create a
+#                 Unix socket on a hostPath volume (brokers)
+#
+# Pods using these classes stay Pending on nodes without the label, so
+# nothing silently runs unsandboxed. On a cluster without gVisor, apply
+# runtimeclasses-fallback.yaml instead and run the controller with
+# -no-nic=false.
+apiVersion: node.k8s.io/v1
+kind: RuntimeClass
+metadata:
+  name: gvisor
+handler: runsc
+scheduling:
+  nodeSelector:
+    sandbox.gvisor/enabled: "true"
+---
+apiVersion: node.k8s.io/v1
+kind: RuntimeClass
+metadata:
+  name: gvisor-nonet
+handler: runsc-nonet
+scheduling:
+  nodeSelector:
+    sandbox.gvisor/enabled: "true"
+---
+apiVersion: node.k8s.io/v1
+kind: RuntimeClass
+metadata:
+  name: gvisor-uds
+handler: runsc-uds
+scheduling:
+  nodeSelector:
+    sandbox.gvisor/enabled: "true"

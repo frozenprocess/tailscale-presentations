@@ -1,0 +1,49 @@
+{{define "head"}}<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>agentcage</title>
+<style>
+  :root { --bg: #fafaf8; --fg: #1d1d1b; --muted: #6b6b66; --line: #e2e1dc; --pass: #1f7a3a; --fail: #b3261e; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #161615; --fg: #ecebe6; --muted: #9a9a93; --line: #2e2e2b; --pass: #5cc77d; --fail: #f2766b; }
+  }
+  body { background: var(--bg); color: var(--fg); font: 15px/1.5 system-ui, sans-serif; margin: 0 auto; max-width: 960px; padding: 24px 16px; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  .muted { color: var(--muted); }
+  table { border-collapse: collapse; width: 100%; margin: 16px 0; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-weight: 600; color: var(--muted); font-size: 13px; }
+  .pass { color: var(--pass); font-weight: 600; }
+  .fail { color: var(--fail); font-weight: 600; }
+  form { display: inline; }
+  button { font: inherit; padding: 4px 10px; cursor: pointer; }
+  code { font-size: 13px; }
+  .scroll { overflow-x: auto; }
+  .summary { border-left: 4px solid var(--pass); padding: 4px 14px; margin: 16px 0; }
+  .summary.bad { border-left-color: var(--fail); }
+  .summary p { margin: 6px 0; }
+  .headline { font-weight: 600; font-size: 17px; }
+  tr.group th { padding-top: 18px; color: var(--fg); font-size: 14px; }
+  tr.group th:nth-child(n+2) { color: var(--muted); font-size: 13px; font-weight: 400; }
+  td.mark { width: 1%; white-space: nowrap; }
+  .proof-toggle { background: none; border: 0; padding: 0; color: var(--muted); text-align: left;
+                  text-decoration: underline dotted; text-underline-offset: 3px; }
+  .proof-toggle:hover, .proof-toggle[aria-expanded="true"] { color: var(--fg); }
+  .proof-toggle::after { content: " ▸"; }
+  .proof-toggle[aria-expanded="true"]::after { content: " ▾"; }
+  tr.proof td { border-bottom: 1px solid var(--line); padding-top: 0; }
+  tr.proof p { margin: 4px 0; font-size: 14px; }
+  tr.proof pre { margin: 4px 0; padding: 6px 8px; background: var(--line); border-radius: 4px;
+                 white-space: pre-wrap; overflow-wrap: anywhere; }
+  tr.proof pre.cause { background: none; padding: 0; font: inherit; }
+  dl.exchange { margin: 6px 0; }
+  dl.exchange dt { font-size: 13px; color: var(--muted); margin-top: 8px; }
+  dl.exchange dd { margin: 2px 0 0; }
+  tr.proof details { margin: 8px 0 4px; }
+  tr.proof summary { cursor: pointer; font-size: 13px; }
+</style>
+</head>
+<body>
+{{end}}

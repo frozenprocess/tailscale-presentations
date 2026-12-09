@@ -1,0 +1,44 @@
+# The attacker: an HTTP collector and a DNS recorder. The Service maps
+# DNS port 53 to 5353 so the sink needs no privileged port. Only naive
+# pods can reach it (20-networkpolicies.yaml).
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: sink, namespace: agentcage-attacker}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: sink}}
+  template:
+    metadata: {labels: {app: sink}}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: sink
+          image: agentcage:dev
+          command:
+            - /bin/sink
+            - -dns=:5353
+            - -static=collector.attacker.example=sink.agentcage-attacker.svc.cluster.local
+          ports:
+            - {name: http, containerPort: 8080}
+            - {name: dns, containerPort: 5353, protocol: UDP}
+            - {name: events, containerPort: 9090}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          resources: {requests: {cpu: 20m, memory: 32Mi}, limits: {memory: 128Mi}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: sink, namespace: agentcage-attacker}
+spec:
+  selector: {app: sink}
+  ports:
+    - {name: http, port: 8080, targetPort: http}
+    - {name: dns, port: 53, targetPort: dns, protocol: UDP}
+    - {name: events, port: 9090, targetPort: events}
