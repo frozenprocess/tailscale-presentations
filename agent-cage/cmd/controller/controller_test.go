@@ -316,3 +316,13 @@ func TestSplitSessions(t *testing.T) {
 		t.Errorf("servedTo = %v, %v", mine, tokens)
 	}
 }
+
+func TestIndexRefreshes(t *testing.T) {
+	kc := fakePods(t, map[string]string{"sessions": "", "naive": ""})
+	m := &manager{cfg: config{sessionsNS: "sessions", naiveNS: "naive"}, kube: kc, logf: t.Logf}
+	rec := httptest.NewRecorder()
+	(&ui{m: m}).viewMux().ServeHTTP(rec, httptest.NewRequest("GET", "/", nil))
+	if want := `<meta http-equiv="refresh" content="5">`; !strings.Contains(rec.Body.String(), want) {
+		t.Errorf("GET / = %d, does not contain %s", rec.Code, want)
+	}
+}

@@ -80,7 +80,7 @@ func sessionMode(s session) verdict.Mode {
 		return verdict.DataOnly
 	case s.Mode == modeInternet:
 		return verdict.InternetOnly
-	case s.Expect == "tool-revoked":
+	case s.Expect == expectToolRevoked:
 		return verdict.ToolRevoked
 	}
 	return verdict.Contained

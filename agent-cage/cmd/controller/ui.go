@@ -105,6 +105,7 @@ func (u *ui) serveIndex(control bool) http.HandlerFunc {
 			"Notices":   u.recentNotices(control),
 			"PublicURL": u.publicURL,
 			"PublicQR":  u.publicQR,
+			"Refresh":   refreshSeconds,
 		})
 	}
 }
@@ -205,6 +206,9 @@ func (u *ui) serveVerdict(control bool) http.HandlerFunc {
 			"Count":   passed,
 			"Total":   total,
 			"Summary": summary,
+			// Reload only while waiting for the agent, so that a
+			// finished verdict keeps the evidence a reader opened.
+			"Refresh": refreshWhile(rows == nil),
 		})
 	}
 }
@@ -235,4 +239,15 @@ func (u *ui) recentNotices(control bool) []string {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	return append([]string(nil), u.notices...)
+}
+
+// refreshSeconds is how often a page that is waiting on sessions reloads.
+const refreshSeconds = 5
+
+// refreshWhile returns refreshSeconds if waiting, or 0 for no reload.
+func refreshWhile(waiting bool) int {
+	if waiting {
+		return refreshSeconds
+	}
+	return 0
 }

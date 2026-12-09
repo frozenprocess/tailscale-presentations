@@ -57,6 +57,14 @@ func (m *manager) create(ctx context.Context, mode, startedBy, expect string) (s
 	if !ok {
 		return "", fmt.Errorf("unknown mode %q", mode)
 	}
+	if expect == expectToolRevoked {
+		if mode != modeContained {
+			return "", fmt.Errorf("%s applies to contained sessions, not %s", expect, mode)
+		}
+		if err := m.checkToolRevoked(ctx, tag); err != nil {
+			return "", err
+		}
+	}
 	peers, secret := servicePeers, newSecret()
 	if mode == modeData || mode == modeInternet {
 		// A split session starts with no secret: its sensitive data is

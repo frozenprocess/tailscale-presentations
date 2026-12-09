@@ -165,3 +165,28 @@ func TestNewest(t *testing.T) {
 		t.Error("Newest(other) found a device")
 	}
 }
+
+func TestPolicyAsksForJSON(t *testing.T) {
+	var accept string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/oauth/token" {
+			json.NewEncoder(w).Encode(map[string]any{"access_token": "tok", "expires_in": 3600})
+			return
+		}
+		accept = r.Header.Get("Accept")
+		if r.Method != http.MethodGet || r.URL.Path != "/tailnet/demo.ts.net/acl" {
+			http.Error(w, "unexpected "+r.Method+" "+r.URL.Path, http.StatusNotFound)
+			return
+		}
+		w.Write([]byte(`{"grants":[]}`))
+	}))
+	t.Cleanup(srv.Close)
+	c := &Client{BaseURL: srv.URL, ClientID: "id", ClientSecret: "secret", Tailnet: "demo.ts.net"}
+	p, err := c.Policy(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(p) != `{"grants":[]}` || accept != "application/json" {
+		t.Errorf("Policy() = %s with Accept %q", p, accept)
+	}
+}

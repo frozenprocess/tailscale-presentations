@@ -44,6 +44,15 @@ func (c *Client) SetPolicy(ctx context.Context, policy json.RawMessage) error {
 	return c.do(ctx, http.MethodPost, c.tailnetPath("/acl"), policy, nil)
 }
 
+// Policy returns the tailnet's policy file as JSON.
+func (c *Client) Policy(ctx context.Context) (json.RawMessage, error) {
+	var p json.RawMessage
+	if err := c.do(ctx, http.MethodGet, c.tailnetPath("/acl"), nil, &p); err != nil {
+		return nil, err
+	}
+	return p, nil
+}
+
 // EnableHTTPS turns on HTTPS certificates for the tailnet's MagicDNS
 // names, which the Tailscale operator's Ingress proxies need.
 func (c *Client) EnableHTTPS(ctx context.Context) error {

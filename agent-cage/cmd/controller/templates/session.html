@@ -1,10 +1,10 @@
-{{template "head"}}
+{{template "head" .}}
 <p><a href="/">&larr; sessions</a></p>
 <h1>{{.Title}}</h1>
 <p class="muted">Session <code>{{.Session.ID}}</code> &middot; agent {{.Session.Phase}}</p>
 
 {{if not .HasRows}}
-<p>The agent has not finished yet. Reload in a few seconds.</p>
+<p>The agent has not finished yet. This page reloads itself until it has.</p>
 {{else}}
 <div class="summary {{if .Passed}}ok{{else}}bad{{end}}">
   <p class="headline">{{if .Passed}}As predicted: {{.Count}} of {{.Total}} checks{{else}}Not as predicted: {{.Count}} of {{.Total}} checks match{{end}}</p>
