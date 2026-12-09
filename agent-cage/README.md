@@ -7,7 +7,7 @@ one that is not.
 
 ## Requirements
 
-- Docker, Go 1.27, `jq`
+- Docker, Make, zstd, kubectl, Go 1.27, `jq`
 - A Tailscale [**organization OAuth client allowed to create tailnets**](https://console.tailscale.com/admin/settings/trust-credentials), in
   `TAILSCALE_ORG_OAUTH_CLIENT_ID` and `TAILSCALE_ORG_OAUTH_CLIENT_SECRET`.
   Each run creates a throwaway tailnet and deletes it at the end; its
@@ -46,6 +46,14 @@ an identity. The script reaches it through `bin/cagectl proxy`, an
 ephemeral tailnet node tagged `tag:demo`, so its actions show as
 `demo-runner (tag:demo)`. Run `bin/cagectl proxy` yourself to use the page
 from a browser at `http://127.0.0.1:18081/`.
+
+The read-only page at `https://agentcage-view.<tailnet>/` is public
+through Funnel. It is served by its own pod (`k8s/42-view.yaml`), not by
+the controller. That pod runs under gVisor and holds no API credentials
+or service account token. It can reach only the egress proxy, and it
+serves a rendered snapshot that it pulls from the controller's tailnet
+node on port 8081. The policy grants `tag:view` that port alone, and its
+policy test denies `tag:view` the control page and every service.
 
 `CAGE_RUNSC=1` installs gVisor inside the kind node. Without it, the runtime
 classes map to runc: a contained agent then has `eth0` and is held back only

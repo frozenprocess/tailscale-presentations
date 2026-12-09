@@ -1,6 +1,6 @@
 # The egress proxy: the only way from the cluster's agentcage pods to the
 # internet, and only to Tailscale's control plane, DERP relays and API, and to
-# Let's Encrypt for the certificate of the controller's Funnel node.
+# Let's Encrypt for the certificate of the view's Funnel node.
 apiVersion: apps/v1
 kind: Deployment
 metadata: {name: egress, namespace: agentcage-egress}

@@ -62,11 +62,11 @@ up() {
   create_secrets
   k apply -f k8s/20-networkpolicies.yaml -f k8s/21-egress.yaml -f k8s/50-services.yaml -f k8s/51-split-services.yaml -f k8s/60-attacker.yaml
   k apply -f k8s/operator/operator.yaml -f k8s/operator/authproxy-rbac.yaml
-  k apply -f k8s/31-admins.yaml -f k8s/40-controller.yaml -f k8s/41-janitor.yaml
+  k apply -f k8s/31-admins.yaml -f k8s/40-controller.yaml -f k8s/41-janitor.yaml -f k8s/42-view.yaml
   [ "${CAGE_RUNSC:-0}" = 1 ] || k -n agentcage-system patch deploy controller --type=json \
     -p '[{"op":"add","path":"/spec/template/spec/containers/0/command/-","value":"-no-nic=false"}]'
   for d in agentcage-egress/egress agentcage-services/model agentcage-services/tool \
-           agentcage-services/other agentcage-services/records agentcage-services/web agentcage-attacker/sink agentcage-system/controller tailscale/operator; do
+           agentcage-services/other agentcage-services/records agentcage-services/web agentcage-attacker/sink agentcage-system/controller agentcage-view/view tailscale/operator; do
     k -n "${d%/*}" rollout status "deploy/${d#*/}" --timeout=5m
   done
   # A service pod is running before its node has joined the tailnet, and
@@ -129,6 +129,10 @@ create_secrets() {
     [ -n "$key" ] || die "minting the $role service's key with $tag returned nothing"
     k -n agentcage-services create secret generic "peer-$role" --from-literal=authkey="$key"
   done
+  # The public page's node: tag:view, and nothing else in its namespace.
+  key="$("$CAGECTL" key -tags tag:view -reusable -expiry 24h)" || die "minting the view's key with tag:view failed"
+  [ -n "$key" ] || die "minting the view's key with tag:view returned nothing"
+  k -n agentcage-view create secret generic view-tailscale --from-literal=authkey="$key"
 }
 
 # controller_call METHOD PATH [CURL ARGS] calls the control page through

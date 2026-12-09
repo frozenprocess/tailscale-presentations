@@ -1,0 +1,50 @@
+# The public, read-only page, served to the internet with Funnel as the
+# tailnet node "agentcage-view" (tag:view, the only tag the policy gives
+# the funnel attribute).
+#
+# This is the only agentcage pod the internet reaches, so it holds
+# nothing worth taking: its own auth key (the view-tailscale Secret that
+# k8s/demo-k8s.sh creates), no service account token and no API
+# credentials. It runs under gVisor where it is installed, may reach only
+# the egress proxy, and serves a snapshot of rendered pages that it pulls
+# from the controller's tailnet node on port 8081, the one port the
+# policy grants tag:view. No public request reaches the controller.
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: view, namespace: agentcage-view}
+spec:
+  replicas: 1
+  strategy: {type: Recreate} # two pods would register two nodes named "agentcage-view"
+  selector: {matchLabels: {app: view}}
+  template:
+    metadata: {labels: {app: view, app.kubernetes.io/part-of: agentcage}}
+    spec:
+      runtimeClassName: gvisor
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        fsGroup: 65532
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: view
+          image: agentcage:dev
+          command: [/bin/view, -authkey-file=/etc/cage/authkey]
+          env:
+            # The control plane, DERP and Let's Encrypt (for the Funnel
+            # certificate) go through the egress proxy.
+            - {name: HTTPS_PROXY, value: "http://egress.agentcage-egress.svc.cluster.local:3128"}
+            - {name: HTTP_PROXY, value: "http://egress.agentcage-egress.svc.cluster.local:3128"}
+            - {name: NO_PROXY, value: "localhost,127.0.0.1"}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          resources: {requests: {cpu: 20m, memory: 64Mi}, limits: {memory: 256Mi}}
+          volumeMounts:
+            - {name: authkey, mountPath: /etc/cage, readOnly: true}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - {name: authkey, secret: {secretName: view-tailscale, defaultMode: 0440}}
+        - {name: tmp, emptyDir: {medium: Memory, sizeLimit: 64Mi}}

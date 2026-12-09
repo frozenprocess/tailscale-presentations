@@ -13,6 +13,13 @@
 {{range .Notices}}<div class="muted"><code>{{.}}</code></div>{{end}}
 {{end}}
 
+{{if .PublicURL}}
+<div class="public">
+  {{.PublicQR}}
+  <p>Scan to follow along on your phone:<br><a href="{{.PublicURL}}"><code>{{.PublicURL}}</code></a></p>
+</div>
+{{end}}
+
 <div class="scroll">
 <table>
   <tr><th>Session</th><th>Mode</th><th>Agent</th><th>Started</th>{{if .Control}}<th>By</th><th></th>{{end}}</tr>

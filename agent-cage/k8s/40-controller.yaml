@@ -3,10 +3,11 @@
 # k8s/demo-k8s.sh creates. Its Kubernetes permissions are limited to the
 # objects a session is made of, in the namespaces sessions live in.
 #
-# It has no Service: its pages are served on its own tailnet nodes,
-# "agentcage" (control, tailnet only, callers identified with WhoIs) and
-# "agentcage-view" (read-only, Funnel), which it reaches the control
-# plane and DERP for through the egress proxy.
+# It has no Service and is not reachable from the internet: its page is
+# served on its own tailnet node, "agentcage" (tailnet only, callers
+# identified with WhoIs), which reaches the control plane and DERP
+# through the egress proxy. The public page is the view's (42-view.yaml),
+# which pulls a rendered snapshot from this node's port 8081.
 apiVersion: v1
 kind: ServiceAccount
 metadata: {name: controller, namespace: agentcage-system}
@@ -84,6 +85,6 @@ spec:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
             capabilities: {drop: [ALL]}
-          # Two tsnet nodes.
+          # One tsnet node.
           resources: {requests: {cpu: 20m, memory: 64Mi}, limits: {memory: 256Mi}}
       volumes: [{name: tmp, emptyDir: {}}]

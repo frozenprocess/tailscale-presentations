@@ -45,3 +45,12 @@ metadata:
   name: agentcage-egress
   labels:
     pod-security.kubernetes.io/enforce: restricted
+---
+# The public page's server, the one pod the internet reaches. Its own
+# namespace: nothing else runs or is stored beside it.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: agentcage-view
+  labels:
+    pod-security.kubernetes.io/enforce: restricted

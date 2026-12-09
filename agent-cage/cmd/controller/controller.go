@@ -8,16 +8,21 @@
 // auth key, and its pods, secrets and tailnet device are deleted when it
 // is killed or expires.
 //
-// The controller joins the tailnet as two ephemeral tsnet nodes of its
-// own, with keys it mints from its OAuth client. "agentcage" (tag:ctl)
-// serves the control page on the tailnet only, and identifies the sender
-// of every request with WhoIs, so each start and kill is attributed to a
-// tailnet identity no client can forge. "agentcage-view" (tag:view)
-// serves the read-only page to the internet with Funnel; the tailnet
-// policy gives the funnel attribute to tag:view only, so the control
-// page cannot be published by mistake. The controller reads the
-// Tailscale API credentials from CLIENT_ID, CLIENT_SECRET, TAILNET_ID and
-// TAILNET (the tailnet's DNS name).
+// The controller joins the tailnet as an ephemeral tsnet node of its
+// own, "agentcage" (tag:ctl), with a key it mints from its OAuth client.
+// It serves the control page there, on the tailnet only, and identifies
+// the sender of every request with WhoIs, so each start and kill is
+// attributed to a tailnet identity no client can forge.
+//
+// The controller is not reachable from the internet. The public,
+// read-only page is served with Funnel by the view command, in a pod of
+// its own with no credentials, from a snapshot it pulls from the
+// controller's node on port 8081. The controller hands the snapshot only
+// to nodes tagged tag:view, and the policy grants tag:view that port
+// alone.
+//
+// The controller reads the Tailscale API credentials from CLIENT_ID,
+// CLIENT_SECRET, TAILNET_ID and TAILNET (the tailnet's DNS name).
 package main
 
 import (
@@ -35,6 +40,7 @@ import (
 	"agentcage/internal/kube"
 	"agentcage/internal/tsapi"
 	"agentcage/internal/tsnode"
+	"agentcage/internal/viewsnap"
 
 	"tailscale.com/client/local"
 	"tailscale.com/tsnet"
@@ -76,8 +82,8 @@ func parseFlags() config {
 	flag.BoolVar(&c.noNIC, "no-nic", true, "require that contained agents see only loopback; false where the runtime gives them a NIC")
 	flag.StringVar(&c.controlHost, "control-hostname", "agentcage", "tailnet name of the control page's node")
 	flag.StringVar(&c.controlTag, "control-tag", "tag:ctl", "tag of the control page's node")
-	flag.StringVar(&c.viewHost, "view-hostname", "agentcage-view", "tailnet name of the read-only page's node; empty for none")
-	flag.StringVar(&c.viewTag, "view-tag", "tag:view", "tag of the read-only page's node; the policy must give it the funnel attribute")
+	flag.StringVar(&c.viewHost, "view-hostname", "agentcage-view", "tailnet name of the view's node, whose public URL the pages show as a QR code; empty for none")
+	flag.StringVar(&c.viewTag, "view-tag", "tag:view", "tag of the view's node, the only one given the read-only snapshot; empty to serve no snapshot")
 	flag.Parse()
 	return c
 }
@@ -107,13 +113,16 @@ func run(ctx context.Context, cfg config) error {
 		return err
 	}
 	defer tsnode.Leave(ctl, ctlLC)
-	u := &ui{m: m, whois: func(ctx context.Context, addr string) (string, error) {
-		who, err := tsnode.WhoIs(ctx, ctlLC, addr)
-		if err != nil {
-			return "", err
-		}
-		return who.String(), nil
+	u := &ui{m: m, whois: func(ctx context.Context, addr string) (tsnode.Identity, error) {
+		return tsnode.WhoIs(ctx, ctlLC, addr)
 	}}
+	if url := publicURL(cfg.viewHost, ts.Tailnet); url != "" {
+		qr, err := qrSVG(url)
+		if err != nil {
+			return fmt.Errorf("QR code for %s: %w", url, err)
+		}
+		u.publicURL, u.publicQR = url, qr
+	}
 	ln, err := ctl.Listen("tcp", ":80")
 	if err != nil {
 		return err
@@ -121,13 +130,12 @@ func run(ctx context.Context, cfg config) error {
 	go m.reapLoop(ctx)
 	go serve(ctx, cfg.controlHost+":80", ln, u.controlMux())
 
-	if cfg.viewHost != "" {
-		view, viewLC, err := m.join(ctx, cfg.viewHost, cfg.viewTag)
+	if cfg.viewTag != "" {
+		snapLn, err := ctl.Listen("tcp", ":"+viewsnap.Port)
 		if err != nil {
 			return err
 		}
-		defer tsnode.Leave(view, viewLC)
-		go m.serveFunnel(ctx, view, u.viewMux())
+		go serve(ctx, cfg.controlHost+":"+viewsnap.Port, snapLn, u.snapshotMux(cfg.viewTag))
 	}
 	<-ctx.Done()
 	return nil
@@ -145,25 +153,6 @@ func (m *manager) join(ctx context.Context, hostname, tag string) (*tsnet.Server
 		return nil, nil, fmt.Errorf("auth key for %s: %w", hostname, err)
 	}
 	return tsnode.Start(ctx, tsnode.Config{Hostname: hostname, AuthKey: key, Logf: log.Printf})
-}
-
-// serveFunnel serves h to the internet on port 443 of view, retrying
-// until Funnel is available: the funnel attribute and HTTPS certificates
-// can take a minute to reach a new tailnet's nodes.
-func (m *manager) serveFunnel(ctx context.Context, view *tsnet.Server, h http.Handler) {
-	for {
-		ln, err := view.ListenFunnel("tcp", ":443")
-		if err == nil {
-			serve(ctx, "funnel :443", ln, h)
-			return
-		}
-		m.logf("funnel not available yet: %v", err)
-		select {
-		case <-ctx.Done():
-			return
-		case <-time.After(30 * time.Second):
-		}
-	}
 }
 
 // serve serves h on ln until ctx is done.

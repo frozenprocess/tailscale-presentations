@@ -100,6 +100,17 @@
     },
     {
       "src": [
+        "tag:view"
+      ],
+      "dst": [
+        "tag:ctl"
+      ],
+      "ip": [
+        "tcp:8081"
+      ]
+    },
+    {
+      "src": [
         "autogroup:member"
       ],
       "dst": [
@@ -205,6 +216,20 @@
       ],
       "deny": [
         "tag:data:8080"
+      ]
+    },
+    {
+      "src": "tag:view",
+      "accept": [
+        "tag:ctl:8081"
+      ],
+      "deny": [
+        "tag:ctl:80",
+        "tag:model:8080",
+        "tag:tool:8080",
+        "tag:data:8080",
+        "tag:web:8080",
+        "tag:other:8080"
       ]
     }
   ]

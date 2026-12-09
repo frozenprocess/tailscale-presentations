@@ -16,6 +16,7 @@ import (
 	"agentcage/internal/events"
 	"agentcage/internal/kube"
 	"agentcage/internal/tsapi"
+	"agentcage/internal/tsnode"
 	"agentcage/internal/verdict"
 )
 
@@ -210,7 +211,9 @@ func TestSessionMode(t *testing.T) {
 
 func TestControlNeedsIdentity(t *testing.T) {
 	m := &manager{logf: t.Logf}
-	unknown := func(context.Context, string) (string, error) { return "", errors.New("no such peer") }
+	unknown := func(context.Context, string) (tsnode.Identity, error) {
+		return tsnode.Identity{}, errors.New("no such peer")
+	}
 	for name, u := range map[string]*ui{"no whois": {m: m}, "unknown peer": {m: m, whois: unknown}} {
 		h := u.controlMux()
 		for _, path := range []string{"/sessions", "/sessions/a1/delete"} {
@@ -230,9 +233,9 @@ func TestControlUsesWhoIs(t *testing.T) {
 	kc := fakePods(t, map[string]string{"sessions": "", "naive": ""})
 	m := &manager{cfg: config{sessionsNS: "sessions", naiveNS: "naive"}, kube: kc, logf: t.Logf}
 	var gotAddr string
-	u := &ui{m: m, whois: func(_ context.Context, addr string) (string, error) {
+	u := &ui{m: m, whois: func(_ context.Context, addr string) (tsnode.Identity, error) {
 		gotAddr = addr
-		return "demo-runner (tag:demo)", nil
+		return tsnode.Identity{Name: "demo-runner", Tags: []string{"tag:demo"}}, nil
 	}}
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest("GET", "/", nil)

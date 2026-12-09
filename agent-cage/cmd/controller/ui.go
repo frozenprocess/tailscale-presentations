@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"agentcage/internal/tsnode"
 	"agentcage/internal/verdict"
 )
 
@@ -23,14 +24,19 @@ var pages = template.Must(template.ParseFS(pageFS, "templates/*.html"))
 const createTimeout = 5 * time.Minute
 
 // ui serves the controller's pages. The control mux is served only on
-// the controller's own tailnet node; the view mux is the read-only page
-// behind Funnel.
+// the controller's own tailnet node; the view mux is the read-only page,
+// which is rendered into the view's snapshot and never served directly.
 type ui struct {
 	m *manager
 
-	// whois returns who the tailnet peer at remoteAddr acts for, as
+	// whois returns the identity of the tailnet peer at remoteAddr, as
 	// tsnet's WhoIs reports it.
-	whois func(ctx context.Context, remoteAddr string) (string, error)
+	whois func(ctx context.Context, remoteAddr string) (tsnode.Identity, error)
+
+	// publicURL is the view's Funnel page, and publicQR an inline SVG
+	// QR code for it; both are empty if there is none.
+	publicURL string
+	publicQR  template.HTML
 
 	mu      sync.Mutex
 	notices []string // recent background outcomes, newest last
@@ -66,8 +72,9 @@ func (u *ui) identified(h http.Handler) http.Handler {
 			http.Error(w, "no tailnet identity", http.StatusForbidden)
 			return
 		}
-		who, err := u.whois(r.Context(), r.RemoteAddr)
-		if err != nil || who == "" {
+		id, err := u.whois(r.Context(), r.RemoteAddr)
+		who := id.String()
+		if err != nil || id.Name == "" && id.Login == "" {
 			u.m.logf("unidentified %s %s from %s: %v", r.Method, r.URL.Path, r.RemoteAddr, err)
 			http.Error(w, "no tailnet identity", http.StatusForbidden)
 			return
@@ -92,10 +99,12 @@ func (u *ui) serveIndex(control bool) http.HandlerFunc {
 			return
 		}
 		u.render(w, "index.html", map[string]any{
-			"Control":  control,
-			"Login":    caller(r),
-			"Sessions": sessions,
-			"Notices":  u.recentNotices(control),
+			"Control":   control,
+			"Login":     caller(r),
+			"Sessions":  sessions,
+			"Notices":   u.recentNotices(control),
+			"PublicURL": u.publicURL,
+			"PublicQR":  u.publicQR,
 		})
 	}
 }
